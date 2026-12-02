@@ -131,6 +131,16 @@ namespace Ssalddel.WindowsGame
                 Facilities = new[] { 0, 0, 0 },
                 Global = 16 | 2048 | 4096 | 8192,
             },
+            new Stance      // 기업을 보는 눈(11-30): 세로 화면에서 고르면 전국 지도 위 상장사 빛과 회사 카드 (SagajeongDispatchCorp.cs)
+            {
+                Key = "corp", Name = "기업을 보는 사람", Who = "나는 회사의 돈 · 사람 · 자리를 읽는 사람", Tint = Ink(0xFFD395),
+                Look = "사업보고서 숫자 옆의 공공자료 — 같은 방향인가",
+                First = new[] { ("전국", "상장사 사람 · 재무 · 공장 후보") },
+                Where = "빛을 누르면 그곳의 회사, 회사를 누르면 카드",
+                Bits = new[] { 0, 0, 0 },
+                Facilities = new[] { 0, 0, 0 },
+                Global = 0,
+            },
             new Stance
             {
                 Key = "custom", Name = "직접 고르기", Who = "필요한 것만 하나씩", Tint = Ink(0x9AA7B2),
@@ -181,6 +191,7 @@ namespace Ssalddel.WindowsGame
             LoadDataUnit(dataUnit >= 0 ? dataUnit : CurrentDataUnit());
             stanceKey = stance.Key;
             stancePickerOpen = false;
+            purposePick = null;
             dataPanelOpen = stance.Key == "custom";
             if (!save) return;
             SaveDataControl();
@@ -193,9 +204,13 @@ namespace Ssalddel.WindowsGame
 
         private void DrawStancePicker()
         {
-            if (!StancePickerVisible) return;
+            if (!StancePickerVisible) { purposePick = null; return; }
             Paint(new Rect(0, 0, Width, Height), Fade(Ink(0x080D13), 0.95f));
-            Text(new Rect(0, 30, Width, 18), "홍달 경영 시뮬레이션 · 입장 고르기", 12, Mint, true, TextAnchor.MiddleCenter);
+            if (purposePick == null) { DrawPurposePicker(); return; }      // 1단계: 목적(SagajeongDispatchPurpose.cs)
+            var purpose = Array.Find(Purposes, p => p.Key == purposePick);
+            var back = new Rect(40, 24, 150, 28);
+            if (ExpansionButton(back, "← 목적 다시 고르기", true, Tile)) { purposePick = null; return; }
+            Text(new Rect(0, 30, Width, 18), $"홍달 경영 시뮬레이션 · {purpose?.Name ?? "입장"} · 입장 고르기", 12, Mint, true, TextAnchor.MiddleCenter);
             Text(new Rect(0, 52, Width, 34), "누구의 눈으로 볼까요?", 24, Paper, true, TextAnchor.MiddleCenter);
             Text(new Rect(0, 88, Width, 18), "역지사지 카드 — 하루 한 번 이상 마주치는 것(필수)과 주 · 달에 몇 번 보는 것(부가)을 함께 불러옵니다. 부가 칩을 누르면 빼고 넣습니다.", 12, Soft,
                 align: TextAnchor.MiddleCenter);
@@ -206,7 +221,7 @@ namespace Ssalddel.WindowsGame
                 if (Hit(close)) stancePickerOpen = false;          // 지난번 자료 그대로
             }
 
-            var list = Stances;
+            var list = purpose == null ? Stances : Array.FindAll(Stances, s => Array.IndexOf(purpose.Stances, s.Key) >= 0);
             const float left = 48f, top = 116f, gap = 12f, cardHeight = 276f;      // 276: 부가 칩 두 줄(16:28)
             var perRow = Mathf.Max(4, (list.Length + 1) / 2);      // 두 줄 그대로(아홉 장이면 다섯 장씩 · 11-25 지휘관)
             var width = (Width - left * 2 - gap * (perRow - 1)) / perRow;
