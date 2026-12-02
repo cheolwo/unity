@@ -132,12 +132,42 @@ namespace Ssalddel.WindowsGame
             if (!CapitalReady) return;
             Paint(new Rect(0, 0, Field.width, Field.height), capitalBackground);
             var budget = CapitalLoadsPerFrame;
-            DrawCapitalLevel(0, ref budget);
+            // 전국 한눈 바탕(11-30): 멀리서는 32 m 조각이 수백 장이라 캐시(96장)를 넘고, 조각의 땅 · 바다가 같은 밝기라 반도 꼴이 안 보인다.
+            //  → 256 m 한 장(바다 남빛 · 땅 지형 음영 · 해안선 · 시도 경계, Tools~/make_nation_overview.py)을 깔고, 다가가면 조각이 그 위로 떠오른다.
+            var tilePixels = capital.levels[0].tile * capital.levels[0].metresPerPixel * guScale;
+            var overview = CapitalIsNation && DrawNationOverview();
+            if (!overview) DrawCapitalLevel(0, ref budget);
+            else if (tilePixels >= NationTilesFrom) DrawCapitalLevel(0, ref budget, Mathf.InverseLerp(NationTilesFrom, NationTilesFull, tilePixels));
             if (capital.levels.Length > 1 && guScale * capital.levels[1].metresPerPixel >= 0.35f) DrawCapitalLevel(1, ref budget);
         }
 
-        private void DrawCapitalLevel(int level, ref int budget)
+        private const float NationTilesFrom = 110f, NationTilesFull = 220f;      // 32 m 조각 한 장이 화면에서 이만큼(점)일 때 떠오르기 시작 · 다 보임
+        private Texture2D nationOverview;
+        private bool nationOverviewTried;
+
+        private bool DrawNationOverview()
         {
+            if (!nationOverviewTried)
+            {
+                nationOverviewTried = true;
+                var asset = Resources.Load<TextAsset>(capitalFolder + "hongdal-nation-overview");
+                if (asset != null)
+                {
+                    nationOverview = new Texture2D(2, 2, TextureFormat.RGB24, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "hongdal-nation-overview" };
+                    nationOverview.LoadImage(asset.bytes, true);
+                    Resources.UnloadAsset(asset);
+                }
+            }
+            if (nationOverview == null) return false;
+            var info = capital.levels[0];
+            var span = info.tile * info.metresPerPixel;
+            GUI.DrawTexture(new Rect(guOrigin.x + capital.x0 * guScale, guOrigin.y + (guSpace.height - capital.y1) * guScale, info.columns * span * guScale, info.rows * span * guScale), nationOverview);
+            return true;
+        }
+
+        private void DrawCapitalLevel(int level, ref int budget, float alpha = 1f)
+        {
+            if (alpha <= 0.01f) return;
             var info = capital.levels[level];
             var span = info.tile * info.metresPerPixel;             // 조각 하나의 미터
             var size = span * guScale;
@@ -160,7 +190,9 @@ namespace Ssalddel.WindowsGame
                     var x = capital.x0 + i * span;
                     var yTop = capital.y1 - j * span;
                     // 이음매가 보이지 않게 반 점씩 겹친다
-                    GUI.DrawTexture(new Rect(guOrigin.x + x * guScale - 0.5f, guOrigin.y + (guSpace.height - yTop) * guScale - 0.5f, size + 1f, size + 1f), texture);
+                    var rect = new Rect(guOrigin.x + x * guScale - 0.5f, guOrigin.y + (guSpace.height - yTop) * guScale - 0.5f, size + 1f, size + 1f);
+                    if (alpha >= 0.99f) GUI.DrawTexture(rect, texture);
+                    else GUI.DrawTexture(rect, texture, ScaleMode.StretchToFill, true, 0, new Color(1f, 1f, 1f, alpha), 0, 0);
                 }
         }
 

@@ -209,6 +209,7 @@ namespace Ssalddel.WindowsGame
                     dataPanelOpen = false;
                     stanceKey = "store";
                     stancePickerOpen = true;
+                    purposePick = "local";      // 12-01: 고르기 화면이 목적 → 입장 두 단계가 됨
                     for (var frame = 0; frame < 3; frame++) yield return null;
                     yield return SaveFrame(directory, "158d-stance-pick-optional.png");
                     stancePickerOpen = false;

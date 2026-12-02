@@ -510,7 +510,7 @@ namespace Ssalddel.WindowsGame
         // 촬영이 어디선가 멈춰도 창이 남지 않게 한다.
         private IEnumerator ViewProofWatchdog()
         {
-            yield return new WaitForSecondsRealtime(ViewProofTimeoutSeconds);
+            yield return new WaitForSecondsRealtime((System.Environment.CommandLine.Contains("audit") || System.Environment.CommandLine.Contains("clip4") || System.Environment.CommandLine.Contains("close4") || System.Environment.CommandLine.Contains("closeall") || System.Environment.CommandLine.Contains("closeb") || System.Environment.CommandLine.Contains("clipb") || System.Environment.CommandLine.Contains("closes")) ? 1200f : System.Environment.CommandLine.Contains("focus=intro") ? 4500f : ViewProofTimeoutSeconds);      // 12-02 쇼츠 첫머리 여러 날 녹화(하루 약 2분)      // 65개 동 전수 점검은 길다(12-01 23:52: 240초에 꺼지던 것)
             Debug.LogWarning("Hongdal view proof: timed out");
             Application.Quit(3);
         }

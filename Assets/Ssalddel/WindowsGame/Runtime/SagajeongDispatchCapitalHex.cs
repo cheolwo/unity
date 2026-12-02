@@ -118,6 +118,7 @@ namespace Ssalddel.WindowsGame
         {
             get
             {
+                if (CorpStance) return 0f;      // 기업을 보는 눈은 칸을 쓰지 않는다 (SagajeongDispatchCorp.cs)
                 if (!CapitalReady || !GuMapVisible || !guCameraSet || !hexLayerOn || guScale < CapitalHexFadeStart || !EnsureCapitalHex()) return 0f;
                 return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(CapitalHexFadeStart, CapitalHexFadeFull, guScale));
             }

@@ -89,7 +89,7 @@ namespace Ssalddel.WindowsGame
                 아래줄그림 = !아래줄걷음;
                 if (!아래줄걷음) DrawExpansionRail();   // 한 단추 순환(2026-11-17): 다음 할 일이 켜진 화면에서는 사업 줄을 걷는다 (SagajeongDispatchNextTodo.cs)
                 DrawChainStrip();
-                DrawSignalBar();
+                if (GameScreensOn) DrawSignalBar();      // 위험 신호 줄: 경영 게임 목적에서만 (SagajeongDispatchPurpose.cs)
                 if (역할목록표시) 역할목록그리기();
                 if (관찰띠표시) 관찰띠그리기();
                 if (플랫폼장부표시) 플랫폼장부그리기();

@@ -409,7 +409,19 @@ namespace Ssalddel.WindowsGame
         private void ClampGu()
         {
             var full = GuFullScale;
+            var corp = CorpBoardOn;
+            if (corp) full = Mathf.Min(full, CorpNationScale * 0.9f);      // 기업을 보는 눈: 반도 전체가 들어오게 더 멀리(SagajeongDispatchCorp.cs)
             guScale = Mathf.Clamp(guScale, full, Mathf.Max(full, GuMaxScale));
+            if (corp && CapitalReady)      // 바탕이 화면보다 작아도 지도 칸(위 띠와 아래 판 사이) 가운데에 둘 수 있게: 바탕의 가운데만 화면 안에 붙든다
+            {
+                var mid = GuPoint((CapitalX0 + CapitalX1) * 0.5f, (CapitalY0 + CapitalY1) * 0.5f);
+                var halfW = (CapitalX1 - CapitalX0) * guScale * 0.5f;
+                var halfH = (CapitalY1 - CapitalY0) * guScale * 0.5f;
+                var x = Mathf.Clamp(mid.x, Mathf.Min(Field.width - halfW, Field.width * 0.5f), Mathf.Max(halfW, Field.width * 0.5f));
+                var y = Mathf.Clamp(mid.y, Mathf.Min(Field.height - halfH, PortraitMapTop), Mathf.Max(halfH, portraitSheetRect.y));
+                guOrigin += new Vector2(x - mid.x, y - mid.y);
+                return;
+            }
             if (CapitalReady)      // 수도권 끝까지 끌 수 있다(SagajeongDispatchCapital.cs)
             {
                 guOrigin.x = Mathf.Clamp(guOrigin.x, Field.width - CapitalX1 * guScale, -CapitalX0 * guScale);
@@ -517,7 +529,7 @@ namespace Ssalddel.WindowsGame
                 DrawGuSky(now);          // 실제 달력의 낮과 밤: 그날 가로등 점등 시각에 저문다 (SagajeongDispatchDataPacks.cs)
                 var free = !MapOverlayCovers(current.mousePosition + Field.position);
                 guHover = free && !guDragging ? GuDongAt(GuWorld(current.mousePosition))?.code : null;
-                if (territory != null && !BranchBoardOn) DrawGuGround(territory, now, delta);      // 지사장 판은 영역 빛 대신 동별 몫을 본다
+                if (territory != null && !BranchBoardOn && !CorpBoardOn) DrawGuGround(territory, now, delta);      // 지사장 판은 영역 빛 대신 동별 몫을 본다
                 else DrawGuSeason();     // 철: 숲 · 공원 · 하천 · 눈 · 젖음 (SagajeongDispatchGuSeason.cs)
                 DrawGuHexTiles(now);     // 구와 동 사이의 타일 지도: 다가가면 떠오른다 (SagajeongDispatchHexTiles.cs)
                 DrawCapitalHex(now);     // 수도권 육각 타일(공개판): 두 번 누르면 동 디오라마 (SagajeongDispatchCapitalHex.cs)
@@ -527,16 +539,18 @@ namespace Ssalddel.WindowsGame
                 DrawGuSubway(now);       // 지하철 노선도와 역 번화가 (SagajeongDispatchSubwayGu.cs)
                 DrawGuFacilities();      // 가까이에서 생활 시설 참고점(중랑 16동, SagajeongDispatchDataPacks.cs)
                 DrawGuFloating(now);     // 유동인구: 행정동 생활인구 원(SagajeongDispatchFloating.cs)
-                var quiet = BranchBoardOn;      // 배달 판: 이름 · 길 이름을 걷고 판의 표식만 둔다(11-27 「지도에 자료가 많아 몰입이 어렵다」)
+                var quiet = BranchBoardOn || CorpBoardOn;      // 배달 판: 이름 · 길 이름을 걷고 판의 표식만 둔다(11-27 「지도에 자료가 많아 몰입이 어렵다」)
                 if (!quiet) PrepareGuNames(territory);
                 if (!quiet) DrawCapitalNames();      // 수도권 시군구 · 행정동 이름(세 구 밖)
                 if (!quiet) DrawGuNames(now);
+                if (CorpBoardOn) { DrawCapitalNames(); DrawCorpMarks(); }      // 기업을 보는 눈: 시도 · 시군구 이름 위에 상장사 빛 (SagajeongDispatchCorp.cs)
                 if (BranchBoardOn) DrawBranchMapMarks(CapitalHexAlpha);      // 지사 깃발 · 동별 몫 (SagajeongDispatchBranchBoard.cs)
                 if (!quiet) DrawGuRoads();           // 축척 자는 이어 보기 띠로 옮겼다. 동네 범위 점선 상자는 없앴다(사용자 11-16)
+                if (!quiet) DrawGuVideoSegments();   // 길 선분 ↔ 주행영상(PC 내부판만, SagajeongDispatchVideoLinks.cs)
             }
             if (!guCameraSet) return;
             // 폰 빌드에는 영역 팩(주소 자료 파생)이 없다(2026-11-25) → 표식 · 이름표만 건너뛰고, 누르기(수도권 칸 · 공개판 디오라마)는 받는다.
-            if (territory != null && !BranchBoardOn)
+            if (territory != null && !BranchBoardOn && !CorpBoardOn && GameScreensOn)      // 매장 표식: 경영 게임 목적에서만
             {
                 DrawGuPins(territory, now, repaint);
                 DrawGuLabels(territory);
@@ -595,7 +609,9 @@ namespace Ssalddel.WindowsGame
                 if (!guDragging && !covered)
                 {
                     if (!dongMapOpen) expansionPanelOpen = false;      // 기본 판: 지도에서 고르면 사업 창을 걷고 영역 패널로
-                    if (!BranchBoardOn && PickGuStation(current.mousePosition)) hexSelected = -1;      // 지사장 판에서는 칸만 고른다
+                    if (CorpBoardOn) PickCorp(current.mousePosition);      // 기업을 보는 눈: 빛만 고른다 (SagajeongDispatchCorp.cs)
+                    else if (!BranchBoardOn && PickGuStation(current.mousePosition)) hexSelected = -1;      // 지사장 판에서는 칸만 고른다
+                    else if (!BranchBoardOn && PickVideoSegment(current.mousePosition)) chSelected = -1;      // 영상이 이어진 길 선분
                     else if (!PickHexTile(current.mousePosition) && !PickCapitalHex(current.mousePosition)) guSelected = GuDongAt(GuWorld(current.mousePosition))?.code;      // 타일 지도에서는 타일을 고른다
                 }
                 guDragging = false;

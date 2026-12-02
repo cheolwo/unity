@@ -707,6 +707,11 @@ namespace Ssalddel.WindowsGame
             Paint(start, Mint, 14f);
             Text(start, "시작", 18, Canvas, true, TextAnchor.MiddleCenter);
             y += 64f;
+            var corpBoard = new Rect(44f, y, PortraitWidth - 88f, 46f);      // 기업 판(11-30): 배달 판과 나란히 (SagajeongDispatchCorpBoard.cs)
+            Paint(corpBoard, Gold, 12f);
+            Paint(new Rect(corpBoard.x + 1.5f, corpBoard.y + 1.5f, corpBoard.width - 3f, corpBoard.height - 3f), Ink(0x2A2412), 11f);
+            Text(corpBoard, "기업 판 · ▲ 회사  ■ 제품  ● 원재료", 14, Gold, true, TextAnchor.MiddleCenter);
+            y += 56f;
             var last = CurrentStance;
             var resume = new Rect(44f, y, PortraitWidth - 88f, 46f);
             if (last != null)
@@ -720,7 +725,13 @@ namespace Ssalddel.WindowsGame
             Text(about, "설정 · 출처", 13, Soft, false, TextAnchor.MiddleCenter);
             Text(new Rect(0f, high - portraitBottomInset - 30f, PortraitWidth, 14f), "게임 안 이름만 · 게임 돈 · 가상 운영", 9, Fade(Soft, 0.7f), false, TextAnchor.MiddleCenter);
 
-            if (PortraitTapped(start))
+            if (PortraitTapped(corpBoard))
+            {
+                portraitTitleOpen = false;
+                var corpStance = Array.Find(Stances, item => item.Key == CorpKey);
+                if (corpStance != null) PortraitChoose(corpStance);
+            }
+            else if (PortraitTapped(start))
             {
                 portraitTitleOpen = false;
                 portraitLadderOpen = true;      // 먼저 배달 판의 자리를 고른다

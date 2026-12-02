@@ -550,7 +550,7 @@ namespace Ssalddel.WindowsGame
             foreach (var store in state.stores)
                 DrawStore(store);
             DrawCargoTruck();
-            DrawSignalRipples();
+            if (GameScreensOn) DrawSignalRipples();
             DrawOrderDrops();            // r154: 새 주문 핀과 "새 주문 +N"은 매장 위, 기사 아래
             foreach (var courier in state.couriers)
                 DrawCourier(courier);

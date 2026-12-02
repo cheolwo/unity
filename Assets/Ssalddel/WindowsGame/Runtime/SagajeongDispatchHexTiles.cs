@@ -172,7 +172,7 @@ namespace Ssalddel.WindowsGame
             get
             {
                 if (!GuMapVisible || !guCameraSet || guScale < HexFadeStart || !hexLayerOn || EnsureHexTiles() == null) return 0f;
-                if (BranchBoardOn) return 0f;      // 지사장 판은 공개판 칸만 쓴다 (SagajeongDispatchBranchBoard.cs)
+                if (BranchBoardOn || CorpBoardOn) return 0f;      // 지사장 판은 공개판 칸만 쓴다 (SagajeongDispatchBranchBoard.cs)
                 return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(HexFadeStart, HexFadeFull, guScale));
             }
         }

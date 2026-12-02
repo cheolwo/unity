@@ -38,6 +38,7 @@ namespace Ssalddel.WindowsGame
         private void DrawCycle()
         {
             턴시계맞추기();                        // 다음 할 일: 화에서 계획하는 동안의 시계 (SagajeongDispatchNextTodo.cs)
+            if (!GameScreensOn) return;            // 목적이 경영 게임이 아니면 판을 숨긴다 · 시계는 그대로 (SagajeongDispatchPurpose.cs)
             if (다음할일사용)
             {
                 DrawNextTodo();                    // 일반 실행에서는 다음 할 일이 이 자리와 Enter를 이어받는다(가상 안건은 끈다)

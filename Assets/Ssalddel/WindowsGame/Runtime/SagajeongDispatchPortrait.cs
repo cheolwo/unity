@@ -39,6 +39,7 @@ namespace Ssalddel.WindowsGame
         private float portraitPinch = -1f;
 
         private float PortraitSheetHeight(int level) =>
+            CorpSheetOn ? CorpSheetHeight(level) :          // 기업을 보는 눈의 아래 판(SagajeongDispatchCorp.cs)
             BranchSheetOn ? BranchSheetHeight(level) :      // 지사장 판의 아래 판(SagajeongDispatchBranchBoard.cs)
             level <= 0 ? PortraitHandle + 8f + portraitBottomInset :
             level == 1 ? Mathf.Round(Field.height * 0.44f) :
@@ -56,7 +57,7 @@ namespace Ssalddel.WindowsGame
         private Rect PortraitFloatRect(float width, float height) => new Rect((PortraitWidth - width) * 0.5f,
             Mathf.Max(PortraitMapTop + 4f, portraitSheetRect.y - height - 20f), width, height);
 
-        private bool PortraitCardOpen => GuMapVisible && (GuStationNow() != null || HexCardVisible || CapitalHexCardVisible && !BranchRiderSeat);      // 수도권 칸 창도(SagajeongDispatchCapitalHex.cs)
+        private bool PortraitCardOpen => GuMapVisible && !CorpBoardOn && (GuStationNow() != null || HexCardVisible || CapitalHexCardVisible && !BranchRiderSeat);      // 수도권 칸 창도(SagajeongDispatchCapitalHex.cs)
         private bool PortraitZoomShown => portraitSheet < 2 && !PortraitCardOpen;
         private string portraitChipKey;              // 칩 줄을 맞춘 입장(바뀌면 그 칩이 보이게 넘긴다)
 
@@ -230,6 +231,7 @@ namespace Ssalddel.WindowsGame
             portraitSheet = 1;
             portraitSheetScroll = 0f;
             PortraitCloseCards();
+            if (stance.Key == CorpKey) { corpCameraSet = false; corpPick = -1; corpSgg = null; corpPage = 0; }      // 기업을 보는 눈: 전국에서 시작
             // 지휘관(11-25): 고르면 바로 집 동의 작전 지도로(다른 입장은 지도에 남아 타일을 두 번 눌러 들어간다)
             var package = stance.Info?.package;
             if (stance.Key == "commander" && !string.IsNullOrEmpty(package?.home)) OpenPublicDong(package.home, package.homeName, package.homeGu);
@@ -247,6 +249,12 @@ namespace Ssalddel.WindowsGame
             else
                 Text(new Rect(8f, portraitSheetRect.y - 15f, PortraitWidth - 16f, 13f), "© ESA WorldCover CC BY 4.0 · 서울시 · 브이월드 · 통계청 SGIS · vuski/admdongkor", 8, Fade(Soft, 0.85f));
 
+            if (CorpSheetOn)      // 기업을 보는 눈: 위 띠 · 아래 판을 그쪽이 그린다 (SagajeongDispatchCorp.cs)
+            {
+                DrawCorpChrome(stance);
+                return;
+            }
+            corpCameraSet = false;
             if (BranchSheetOn)      // 지사장 판: 위 띠 · 아래 판을 판 쪽이 그린다 (SagajeongDispatchBranchBoard.cs)
             {
                 DrawBranchChrome(stance);
@@ -718,6 +726,78 @@ namespace Ssalddel.WindowsGame
                         branchTab = 0;
                         receipt.portraitShots += 6;
                     }
+                }
+            }
+
+            // 기업을 보는 눈(11-30): 전국 빛 → 회사 카드 네 칸 → 시군구 목록
+            var corpStance = Array.Find(Stances, item => item.Key == CorpKey);
+            if (corpStance != null && CapitalReady && GuReady)
+            {
+                ApplyStance(corpStance, false);
+                dataPanelOpen = false;
+                stancePickerOpen = false;
+                portraitSheet = 1;
+                corpCameraSet = false;
+                corpPick = -1;
+                corpSgg = null;
+                corpPage = 0;
+                chSelected = -1;
+                yield return new WaitForSecondsRealtime(1.2f);
+                if (CorpBoardOn)
+                {
+                    for (var frame = 0; frame < 8; frame++) yield return null;
+                    yield return SaveFrame(directory, "portrait-60-corp-nation.png");
+                    var sample = Array.FindIndex(corpPack.companies, item => item.code == "004370");
+                    if (sample >= 0)
+                    {
+                        corpPick = sample;
+                        FocusCorp(corpPack.companies[sample]);
+                        var corpShots = new[] { "portrait-61-corp-read.png", "portrait-62-corp-money.png", "portrait-63-corp-people.png", "portrait-64-corp-place.png" };
+                        var corpTabsShot = new[] { 0, 3, 4, 5 };
+                        for (var tab = 0; tab < 4; tab++)
+                        {
+                            corpTab = corpTabsShot[tab];
+                            for (var frame = 0; frame < 8; frame++) yield return null;
+                            yield return SaveFrame(directory, corpShots[tab]);
+                        }
+                    }
+                    corpPick = -1;
+                    corpSgg = "41117";
+                    FocusCorpNation();
+                    for (var frame = 0; frame < 8; frame++) yield return null;
+                    yield return SaveFrame(directory, "portrait-65-corp-list.png");
+                    corpSgg = null;
+                    receipt.portraitShots += 6;
+                    // 기업 판(11-30 C2b): 찾기 → 검색 → 만드는 것 → ○ 재료 → 건너가기 · 지나온 길
+                    corpTrail.Clear();
+                    corpPick = -1;
+                    corpQuery = string.Empty;
+                    corpSort = 0;
+                    CorpOpenFind();
+                    for (var frame = 0; frame < 8; frame++) yield return null;
+                    yield return SaveFrame(directory, "portrait-66-corp-find.png");
+                    corpQuery = "현우";
+                    for (var frame = 0; frame < 6; frame++) yield return null;
+                    yield return SaveFrame(directory, "portrait-67-corp-search.png");
+                    corpQuery = string.Empty;
+                    OpenCorpCompany("034220");
+                    corpTab = 2;
+                    for (var frame = 0; frame < 10; frame++) yield return null;
+                    yield return SaveFrame(directory, "portrait-68-corp-make.png");
+                    OpenCorpMaterial("PCB", "family:인쇄회로기판");
+                    for (var frame = 0; frame < 10; frame++) yield return null;
+                    yield return SaveFrame(directory, "portrait-69-corp-material.png");
+                    OpenCorpCompany("092300");
+                    corpTab = 2;
+                    for (var frame = 0; frame < 10; frame++) yield return null;
+                    yield return SaveFrame(directory, "portrait-70-corp-hop.png");
+                    corpTab = 1;
+                    for (var frame = 0; frame < 6; frame++) yield return null;
+                    yield return SaveFrame(directory, "portrait-71-corp-buy.png");
+                    corpTrail.Clear();
+                    corpPick = -1;
+                    corpMat = null;
+                    receipt.portraitShots += 6;
                 }
             }
 

@@ -337,6 +337,7 @@ namespace Ssalddel.WindowsGame
             ReadDataControl();                  // 자료 창의 켜고 끔을 먼저 읽는다 (SagajeongDispatchDataControl.cs)
             SyncDataUnit();                     //   지금 단위(구 · 타일 · 동)의 묶음으로 (같은 파일)
             DrawDongDataControl(true);          // 동 디오라마의 자료 창: 누르기를 지도보다 먼저 받는다
+            DrawVideoLinkCard(true);            // 선분 영상 창: 누르기를 지도보다 먼저 (SagajeongDispatchVideoLinks.cs)
             DrawMap();
             DrawDongFocusCardLate();                        // 디오라마 집중 카드: 지도 표시 위 · 판 아래 (SagajeongDispatchDongFocus.cs)
             DrawNoticeBreath();                             // 하루 마감 · 영업 시작의 숨 (SagajeongDispatchNotices.cs)
@@ -390,6 +391,7 @@ namespace Ssalddel.WindowsGame
             if (CampaignPolicyOpen && TidyScreen && expansionView && !mapOnly && !SettingsVisible && !DongPickerVisible && !PlaceVisible && !helpOpen && !집중전환대기)
                 DrawAutopilotChip();
             Draw오행경영();                                 // 00 경영: 오행에서 위→아래로 (SagajeongDispatch오행경영.cs)
+            DrawVideoLinkCard(false);                       // 선분 영상 창: 모든 판 위에 그린다 (SagajeongDispatchVideoLinks.cs)
             DrawDongPicker();                               // M 행정동 이동 창, r236 (SagajeongDispatchDongPicker.cs)
             DrawShortcutHelp();                             // F1 도움말 (SagajeongDispatchShortcuts.cs)
             if (SettingsVisible) DrawSettingsScreen();
