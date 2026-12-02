@@ -33,6 +33,17 @@
 - 지금 되는 것: 시작 화면 · 자리 고르기 · 기사 자리 · 지사장 자리(먼저 보기). 나머지 자리는 다음 조각입니다. 코드는 `Assets/Ssalddel/WindowsGame/Runtime/SagajeongDispatchBranch*.cs`에 있고, 내려받는 시험판 APK에는 아직 들어 있지 않습니다.
 - 자세한 기준: 함께 쓰는 Mirror 저장소의 [배달 판 기준](https://github.com/cheolwo/mirror/blob/dev/mirror-integration/docs/AI/Handoffs/2026-11-27-Claude-배달판-기준.md)
 
+## 홍달 지사 웹 — 베이스라인 (게임 밖, 실제 지사용)
+
+게임의 「베이스라인」 연구 칸은 실제로 열 배달 지사 「홍달」에서 쓰려고 만드는 휴대폰 웹에서 왔습니다. 기사님은 자기 배달 내역 · 받을 돈 · 정산을 직접 정밀하게 보고, 지사장은 정산 · 소통 · 확인 일을 한곳에서 합니다. 코드와 자세한 설명은 [Mirror 저장소의 「홍달 지사 웹 — 베이스라인」](https://github.com/cheolwo/mirror/tree/dev/mirror-integration#홍달-지사-웹--베이스라인)에 있습니다.
+
+| 기사님: 받을 돈 먼저 | 지사장: 주정산 | 홍달 부적 스티커(시안) |
+| --- | --- | --- |
+| [![이번 주 받을 돈과 미션 진행](Documentation/readme/branch-rider-pay.png)](Documentation/readme/branch-rider-pay.png) | [![기사별 건수 · 배달료 · 미션 보너스 · 원천세를 한 표로](Documentation/readme/branch-weekly-settlement.png)](Documentation/readme/branch-weekly-settlement.png) | [![원방각과 홍익인간에 배달을 엮은 스티커 시안 두 가지](Documentation/readme/hongdal-bujeok-stickers.png)](Documentation/readme/hongdal-bujeok-stickers.png) |
+
+- 기사님은 각자 사장님(위탁)입니다. 출근 체크 · 결근 연락 · 제재 기능은 만들지 않고, 위치는 모으지 않습니다.
+- 화면의 이름 · 전화번호 · 계좌 · 금액은 모두 꾸민 시험 자료이고, 아직 실제 플랫폼 · 은행과 연결돼 있지 않습니다.
+
 ## 휴대폰에서 바로 해 보기 (안드로이드)
 
 [**안드로이드 시험판 내려받기 (최신판 APK, 약 117 MB)**](https://github.com/cheolwo/unity/releases/latest/download/hongdal-android.apk) · [릴리스 안내 페이지](https://github.com/cheolwo/unity/releases/latest)
