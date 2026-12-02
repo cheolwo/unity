@@ -17,7 +17,7 @@ namespace Ssalddel.WindowsGame
     public sealed partial class SagajeongDispatchView
     {
         private const string PublicDongResourceFolder = "HongdalPublicDong/";
-        private const string PublicDongAttribution = "건물 국토교통부 GIS건물통합정보 · 길 국토교통부 표준노드링크 · 녹지 © ESA WorldCover CC BY 4.0 · 경계 통계청 SGIS · vuski/admdongkor";
+        private const string PublicDongAttribution = "건물 국토교통부 GIS건물통합정보 · 길 국토교통부 표준노드링크 · 작은 길 · 공원 © OpenStreetMap 기여자(ODbL) · 차선 · 횡단보도 서울특별시 · 녹지 © ESA WorldCover CC BY 4.0 · 경계 통계청 SGIS · vuski/admdongkor";
 
         private GameObject pdongRoot;
         private readonly List<Mesh> pdongMeshes = new();
@@ -141,6 +141,7 @@ namespace Ssalddel.WindowsGame
                 pdPitch = 52f;
                 pdDistance = PublicDongHomeDistance;
                 pdongCode = code;
+                BuildPublicDongTraffic(code);      // 차 · 사람(표현, SagajeongDispatchPublicDongTraffic.cs)
                 BuildBranchRiders(mesh, code);      // 지사장 판: 기사 빛 (SagajeongDispatchBranchRiders.cs)
                 pdongName = name;
                 pdongDistrict = district;
@@ -220,6 +221,8 @@ namespace Ssalddel.WindowsGame
             }
             pdongCode = null;
             ClearBranchRiders();
+            ClearPublicDongTraffic();
+            pdShorts = false;
             ResetOpsRead();
             pdPanning = pdTurning = false;
             pdTouchCount = 0;
@@ -232,12 +235,18 @@ namespace Ssalddel.WindowsGame
             if (dioramaRoot != null && dioramaRoot.activeSelf) dioramaRoot.SetActive(false);
             if (Input.GetKeyDown(KeyCode.Escape))
             {
-                ClosePublicDong();
-                return true;
+                if (pdShorts) { pdShorts = false; pdFollow = -1; }      // 쇼츠 촬영 중이면 먼저 쇼츠만 끈다
+                else { ClosePublicDong(); return true; }
             }
+            if (Input.GetKeyDown(KeyCode.H)) SetPublicDongShorts(!pdShorts);
+            if (Input.GetKeyDown(KeyCode.F) && !PickFollowRider()) GuSay("따라갈 배달 기사님이 없습니다");
             HandlePublicDongInput();
-            pdPitch = Mathf.Clamp(pdPitch, 18f, 89f);
-            pdDistance = Mathf.Clamp(pdDistance, 60f, pdongExtent * 5f);
+            StepPublicDongTraffic(Time.deltaTime);
+            FollowPublicDongCamera(Time.deltaTime);
+            DrawPublicDongSynty();
+            DrawPublicDongBikes();
+            pdPitch = Mathf.Clamp(pdPitch, pdShorts ? 10f : 18f, 89f);
+            pdDistance = Mathf.Clamp(pdDistance, pdShorts ? 18f : 60f, pdongExtent * 5f);      // 쇼츠는 기사님 곁까지 다가간다
             var limit = pdongExtent * 1.2f;
             pdTarget.x = Mathf.Clamp(pdTarget.x, -limit, limit);
             pdTarget.z = Mathf.Clamp(pdTarget.z, -limit, limit);
@@ -320,6 +329,42 @@ namespace Ssalddel.WindowsGame
             if (Mathf.Abs(wheel) > 0.01f && !PublicDongOverUi(mouse)) pdDistance *= Mathf.Pow(0.88f, wheel);
         }
 
+        // 쇼츠 촬영(12-01 20:16, 사용자 19:28 「디오라마를 배달 영상 쇼츠로」 · 19:41 「지금 의도한 것만」):
+        //   화면 글씨 · 기사 빛 · 판독 층 · 안내 띠를 모두 숨기고 건물 · 길 · 차 · 사람만 남긴다. 배달 기사님 한 대를 따라간다.
+        //   H 켜고 끄기 · F 다른 기사님 · Esc 쇼츠만 끄기. 화면 녹화는 폰 · PC의 녹화 기능으로 한다. 출처 한 줄은 남긴다(ODbL · CC BY).
+        private bool pdShorts;
+
+        private void SetPublicDongShorts(bool on)
+        {
+            pdShorts = on;
+            if (!on) { pdFollow = -1; return; }
+            pdDistance = 34f;
+            pdPitch = 24f;
+            pdShortsAuto = true;
+            if (!PickFollowRider()) GuSay("이 동에는 따라갈 배달 기사님이 없습니다 · 끌어서 둘러보세요");
+        }
+
+        private void DrawPublicDongShortsScreen(float logicalWidth, float logicalHeight)
+        {
+            var safeTop = PortraitScreen ? portraitTopInset : 0f;
+            var safeBottom = PortraitScreen ? portraitBottomInset : 0f;
+            var end = new Rect(logicalWidth - 64f, safeTop + 8f, 56f, 24f);
+            var next = new Rect(end.x - 64f, end.y, 56f, 24f);
+            pdUiRects.Add(end); pdUiRects.Add(next);
+            Paint(end, Fade(Canvas, 0.35f), 6);
+            Text(end, "끝", 11, Fade(Paper, 0.6f), true, TextAnchor.MiddleCenter);
+            Paint(next, Fade(Canvas, 0.35f), 6);
+            Text(next, "다른 기사", 10, Fade(Paper, 0.6f), true, TextAnchor.MiddleCenter);
+            Text(new Rect(6f, logicalHeight - safeBottom - 14f, logicalWidth - 12f, 12f),
+                "© OpenStreetMap 기여자 · 국토교통부 · 서울특별시 · ESA WorldCover · 통계청", 7, Fade(Paper, 0.45f));
+            var current = Event.current;
+            if (current.type == EventType.MouseUp && current.button == 0)
+            {
+                if (end.Contains(current.mousePosition)) { current.Use(); SetPublicDongShorts(false); }
+                else if (next.Contains(current.mousePosition)) { current.Use(); PickFollowRider(); }
+            }
+        }
+
         // OnGUI가 맨 앞에서 부른다: 지도 대신 디오라마 위의 얇은 띠와 단추만.
         private void DrawPublicDongScreen()
         {
@@ -330,6 +375,12 @@ namespace Ssalddel.WindowsGame
             var previous = GUI.matrix;
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(pdGuiScale, pdGuiScale, 1f));
             pdUiRects.Clear();
+            if (pdShorts)
+            {
+                DrawPublicDongShortsScreen(logicalWidth, logicalHeight);
+                GUI.matrix = previous;
+                return;
+            }
             DrawBranchRiders();                  // 지사장 판: 달리는 기사 빛 (SagajeongDispatchBranchRiders.cs)
             DrawOpsWorld();                      // 지휘관: 판독 층(진입로 · 길목 · 고지, SagajeongDispatchOpsRead.cs)
             var safeTop = PortraitScreen ? portraitTopInset : 0f;
@@ -345,6 +396,9 @@ namespace Ssalddel.WindowsGame
             var reset = new Rect(logicalWidth - 108f, safeTop + 11f, 98f, 36f);
             Paint(reset, Tile, 8);
             Text(reset, "처음 보기", 12, Paper, true, TextAnchor.MiddleCenter);
+            var shorts = new Rect(reset.x - 92f, safeTop + 11f, 84f, 36f);
+            Paint(shorts, Ink(0x2A3D33), 8);
+            Text(shorts, "쇼츠 촬영", 12, Mint, true, TextAnchor.MiddleCenter);
             DrawOpsPanel(logicalWidth, logicalHeight, safeTop, logicalHeight - safeBottom - (PortraitScreen ? 52f : 40f));
             DrawPublicDongEnterBand(logicalWidth, safeTop);
             var foot = new Rect(0f, logicalHeight - safeBottom - (PortraitScreen ? 52f : 40f), logicalWidth, (PortraitScreen ? 52f : 40f) + safeBottom);
@@ -362,6 +416,11 @@ namespace Ssalddel.WindowsGame
                 {
                     current.Use();
                     ClosePublicDong();
+                }
+                else if (shorts.Contains(current.mousePosition))
+                {
+                    current.Use();
+                    SetPublicDongShorts(true);
                 }
                 else if (reset.Contains(current.mousePosition))
                 {

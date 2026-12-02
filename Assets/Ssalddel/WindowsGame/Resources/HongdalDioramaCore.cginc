@@ -31,6 +31,7 @@ float4 _HongdalTier;
 HONGDAL_TEX(_HongdalDataMap);      // 생활 자료 바닥 그림(길 속도 · 버스, SagajeongDispatchStreetProps.cs). 메시 좌표로 읽는 색 그림
 float4 _HongdalDataRect;
 float _HongdalData;
+float _HongdalSign;             // 0~1. 쇼츠 녹화: 밤에 가게(근린생활시설) 1층 간판 띠가 켜진다(기본 0 = 전과 같다)
 float _HongdalNight;            // 0~1. 그날 점등 시각에 맞춘 밤(자료 창 「낮과 밤」). 켜진 창 · 가게 · 길가 불빛 · 빛만 남고 가라앉는다
 float4 _HongdalEnvA;            // 계절 바탕(E1): 밤 · 해 낮음 · 해 높이 · 젖음
 float4 _HongdalEnvB;            //   벚꽃 · 잎 · 단풍 · 쌓인 눈
@@ -460,6 +461,11 @@ float4 frag(v2f i) : SV_Target
     c *= lerp(1.0, lerp(0.30, 1.12, nightKeep), _HongdalNight);                                    // 밤: 불빛만 남고 가라앉는다
     c += float3(0.004, 0.012, 0.035) * _HongdalNight * (1.0 - nightKeep);                          // 밤의 푸른 기운
     c += warm * (0.85 * litAvg * win * winBlur * _HongdalNight);                                   // 역둘레 B1: 멀리서 녹은 창은 켜진 몫만큼 벽이 따뜻하게 빛난다(유리는 어둡게 둔다)
+    float signBand = shop * step(2.2, i.uv.y) * step(i.uv.y, 3.6) * _HongdalSign * _HongdalNight;      // 간판 띠(표현): 가게 벽 1층 위
+    float signHue = hash21(float2(seed, 3.1));
+    float3 signCol = signHue < 0.4 ? float3(1.0, 0.86, 0.60) : signHue < 0.7 ? float3(1.0, 0.45, 0.30) : signHue < 0.88 ? float3(0.45, 0.85, 1.0) : float3(0.55, 1.0, 0.65);
+    c = lerp(c, signCol * 1.25, signBand * step(0.25, hash21(float2(seed, 9.7))) * 0.9);
+    c += float3(1.0, 0.80, 0.50) * (0.10 * shop * step(i.uv.y, 2.2) * _HongdalSign * _HongdalNight);      // 가게 앞 유리의 따뜻한 빛
     float tierTone = dot(c, float3(0.299, 0.587, 0.114));
     c = lerp(c, lerp(float3(0.045, 0.06, 0.075), float3(0.30, 0.33, 0.36), saturate(tierTone)), tierFar * 0.9);      // 바깥: 색을 빼고 가라앉힌다
     c = c * (1.0 + 0.34 * tierCore * (1.0 - 0.75 * realOn)) + float3(0.030, 0.024, 0.012) * tierCore * (1.0 - 0.75 * realOn);   // 현실감: 덜 부풀린다                                          // 역 핵심: 조금 밝고 따뜻하게
