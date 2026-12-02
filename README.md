@@ -44,6 +44,12 @@
 - 기사님은 각자 사장님(위탁)입니다. 출근 체크 · 결근 연락 · 제재 기능은 만들지 않고, 위치는 모으지 않습니다.
 - 화면의 이름 · 전화번호 · 계좌 · 금액은 모두 꾸민 시험 자료이고, 아직 실제 플랫폼 · 은행과 연결돼 있지 않습니다.
 
+<img src="Documentation/readme/hongdal-logo.png" alt="홍달 로고: 동그라미 · 세모(배달 기사님) · 네모(동네)" width="120" align="right">
+
+**홍달 로고**는 원방각(○ 하늘 · △ 기사님 · □ 우리 동네)을 쌓은 모양입니다. 로고와 스티커 시안 전체는 [Mirror README의 「홍달 로고 · 스티커」](https://github.com/cheolwo/mirror/tree/dev/mirror-integration#홍달-로고--스티커)에 있습니다.
+
+**앞으로:** 이번 겨울 직접 배달하며 준비하고, **내년 봄쯤 배달의민족 아래에서 배달 용역을 제공하는 협력사 지사를 하나** 열어 보려고 합니다. 정해진 일은 아니어서, 준비해 보다가 아니다 싶으면 열지 않을 수도 있습니다.
+
 ## 휴대폰에서 바로 해 보기 (안드로이드)
 
 [**안드로이드 시험판 내려받기 (최신판 APK, 약 117 MB)**](https://github.com/cheolwo/unity/releases/latest/download/hongdal-android.apk) · [릴리스 안내 페이지](https://github.com/cheolwo/unity/releases/latest)
