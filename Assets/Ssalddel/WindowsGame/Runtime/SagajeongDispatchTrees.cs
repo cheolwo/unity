@@ -22,6 +22,8 @@ namespace Ssalddel.WindowsGame
         private bool driftShown;
         private static readonly int DriftSizeId = Shader.PropertyToID("_HongdalDriftSize");
         private const int TreesPerModuleCap = 9000;
+        private static Dictionary<string, List<(Vector2 At, string Tag)>> pdStreetTreeCache;      // 산림청 가로수 자리(r13, 12-04): 동 폴더의 hongdal-street-trees.tsv(코드 · x · z · 수종 번호)
+        private int pdRealStreetTrees;                 // 방금 연 동에 실제 가로수 자리로 세운 나무 수(확인용)
 
         // 수종 번호(셰이더와 같다): 1 은행 · 2 벚 · 3 느티 · 4 버즘 · 5 이팝 · 6 그 밖 · 7 단풍 · 8 소나무 · 9 참나무
         private static int StreetSpecies(float r) => r < 0.34f ? 1 : r < 0.54f ? 2 : r < 0.67f ? 3 : r < 0.79f ? 4 : r < 0.92f ? 5 : 7;      // 5 이팝(2026-11-24)
@@ -60,6 +62,11 @@ namespace Ssalddel.WindowsGame
             if (grid != null)
                 for (var t = 0; t + 2 < triangles.Length; t += 3)
                     grid.Mark(vertices[triangles[t]], vertices[triangles[t + 1]], vertices[triangles[t + 2]], uv[triangles[t]], uv2[triangles[t]], uv[triangles[t + 1]], uv[triangles[t + 2]]);
+            // 가로수 자리 자료가 있는 동(산림청 15120900, 이용허락범위 제한 없음 · 서울 제외)은 길가 나무를 규칙으로 고르지 않고 실제 자리 · 수종으로 세운다(r13, 12-04)
+            var realTrees = PdPoints(ref pdStreetTreeCache, "hongdal-street-trees.tsv", code);
+            var useRealTrees = realTrees != null && realTrees.Count >= 10;
+            var realTreeSpecies = useRealTrees ? new Dictionary<int, int>() : null;
+            pdRealStreetTrees = 0;
             for (var t = 0; t + 2 < triangles.Length; t += 3)
             {
                 int a = triangles[t], b = triangles[t + 1], c = triangles[t + 2];
@@ -70,6 +77,7 @@ namespace Ssalddel.WindowsGame
                 else if (Mathf.Abs(tag - 1f) < 0.3f && vertices[a].y < 0.05f) kind = 1;
                 else if (Mathf.Abs(tag - 2f) < 0.3f && vertices[a].y < 0.05f) kind = 2;
                 else continue;
+                if (kind == 0 && useRealTrees) continue;
                 if (Mathf.Abs(uv[b].x - tag) > 0.3f || Mathf.Abs(uv[c].x - tag) > 0.3f) continue;
                 Vector3 pa = vertices[a], pb = vertices[b], pc = vertices[c];
                 var area = 0.5f * Vector3.Cross(pb - pa, pc - pa).magnitude;
@@ -94,6 +102,19 @@ namespace Ssalddel.WindowsGame
                     spots.Add((new Vector3(at.x, 0f, at.z), kind));
                 }
             }
+            if (useRealTrees)
+            {
+                var realPlaced = new Dictionary<long, List<Vector3>>(EdgeKeys.Instance);
+                foreach (var (treePoint, treeTag) in realTrees)
+                {
+                    var spot = new Vector3(treePoint.x, 0f, treePoint.y);
+                    if (grid != null && !grid.Settle(ref spot, StreetCrown)) continue;      // 차도 · 횡단보도 위면 보도 쪽으로(안 되면 뺀다)
+                    if (!StreetSpacing(realPlaced, spot, 3f)) continue;                     // 자료 점끼리 3 m 안은 하나로
+                    realTreeSpecies[spots.Count] = int.TryParse(treeTag, out var treeKind) && treeKind >= 1 && treeKind <= 9 ? treeKind : 6;
+                    spots.Add((new Vector3(spot.x, 0f, spot.z), 0));
+                }
+                pdRealStreetTrees = realTreeSpecies.Count;
+            }
             if (spots.Count == 0) return null;
             var stride = Mathf.Max(1, Mathf.CeilToInt(spots.Count / (float)TreesPerModuleCap));
 
@@ -117,7 +138,8 @@ namespace Ssalddel.WindowsGame
                 var iz = Mathf.FloorToInt(at.z);
                 var r = TreeRandom(ix, iz, seed + 7);
                 int species;
-                if (kind == 0) species = StreetSpecies(TreeRandom(Mathf.FloorToInt(at.x / 60f), Mathf.FloorToInt(at.z / 60f), 31));
+                if (kind == 0 && realTreeSpecies != null && realTreeSpecies.TryGetValue(s, out var realKind)) species = realKind;
+                else if (kind == 0) species = StreetSpecies(TreeRandom(Mathf.FloorToInt(at.x / 60f), Mathf.FloorToInt(at.z / 60f), 31));
                 else if (kind == 1) species = ForestSpecies(r, SeasonValueNoise(Mathf.FloorToInt(at.x) + 4096, Mathf.FloorToInt(at.z) + 4096, 22, 53));
                 else species = ParkSpecies(r);
                 var size = kind == 1 ? 1.0f + 0.45f * TreeRandom(ix, iz, seed + 9)
@@ -182,9 +204,9 @@ namespace Ssalddel.WindowsGame
 
         // 넓은 잎 나무의 잎 덩어리 반지름(m, 크기 1일 때). 길가 나무는 가지치기한 꼴로 조금 좁다(표현).
         // 길가 나무끼리 6.5 m 넘게(8 m 칸 아홉 곳을 본다). 넘으면 그 칸에 적어 두고 true.
-        private static bool StreetSpacing(Dictionary<long, List<Vector3>> placed, Vector3 at)
+        private static bool StreetSpacing(Dictionary<long, List<Vector3>> placed, Vector3 at, float Gap = 6.5f)
         {
-            const float Cell = 8f, Gap = 6.5f;
+            const float Cell = 8f;
             var cx = Mathf.FloorToInt(at.x / Cell);
             var cz = Mathf.FloorToInt(at.z / Cell);
             for (var dz = -1; dz <= 1; dz++)

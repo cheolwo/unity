@@ -39,6 +39,7 @@ namespace Ssalddel.WindowsGame
             public float Mid;                     // 두 방향을 가르는 자리(잰 값 → 찻길 면의 가운데 → 0)
             public float Low(bool forward) => OneWay != 0 ? -Edge(!forward) : forward ? Mid : -Mid;      // 가는 쪽에서 본 내 차로들의 왼쪽 끝
             public float[] Lanes;            // 차로 가운데 자리(A→B의 오른쪽 +). 없으면 null
+            public List<(float S, bool Forward)> BusStops;      // 실제 버스정류장(12-03, 국토교통부 전국 버스정류장): 길 위 거리 · 그 쪽으로 가는 버스
             public float EdgeR = -1f, EdgeL = -1f;      // 실제 찻길 가장자리까지(A→B의 오른쪽 · 왼쪽, 곁파일 v5). 없으면 반폭
             public bool NoWalkR, NoWalkL;      // 그 쪽 보도가 동 밖이라 사람을 두지 않는다
             public float Kerb(bool towardB) { var e = towardB ? EdgeR : EdgeL; return e > 0f ? e : Half; }      // 잰 찻길 가장자리 그대로(보도 위 사람 자리용)
@@ -67,6 +68,7 @@ namespace Ssalddel.WindowsGame
             public bool Low;                 // 사람: 찻길 높이(건너는 중). 아니면 보도 높이
             public bool Delivery;            // 오토바이: 배달통을 단 기사님
             public Vector2 Pos, Head;        // 지금 자리와 가는 쪽(카메라 따라가기)
+            public int StopKey;              // 버스: 마지막으로 선 정류장(같은 곳에 두 번 서지 않게)
         }
 
         private PdTrafficPath[] pdTrafficPaths;
@@ -139,6 +141,9 @@ namespace Ssalddel.WindowsGame
             pdSignalOffset = null;
             pdSignalLamps.Clear();
             pdPoliceBars.Clear();
+            pdBusStopList.Clear();
+            pdCrossMid = null;
+            pdSignalsDropped = pdMidSignals = 0;
             pdSignalQueue.Clear();
             pdPoliceFocus = null;
             pdPoliceSpots.Clear();
@@ -337,6 +342,9 @@ namespace Ssalddel.WindowsGame
             var signalAt = new Dictionary<int, int>();
             var offsets = new List<float>();
             var signalPoints = new List<Vector2>();
+            var realSignals = PdPoints(ref pdSignalPointCache, "hongdal-signal-points.tsv", code);      // 실제 보행 신호 자리(12-03)
+            var seoulSignals = realSignals != null && code.StartsWith("11", StringComparison.Ordinal);      // 서울은 보행등 전수 자료 → 보행등 없는 교차점엔 신호를 세우지 않는다
+            pdSignalsDropped = pdMidSignals = 0;
             foreach (var pair in trafficNodeDriveOrEmpty())
             {
                 var list = pair.Value;
@@ -350,6 +358,12 @@ namespace Ssalddel.WindowsGame
                 var near = false;
                 foreach (var other in signalPoints) near |= (other - here).sqrMagnitude < spacing * spacing;      // 신호가 다닥다닥 붙지 않게
                 if (near) continue;
+                if (seoulSignals)
+                {
+                    var lit = false;
+                    foreach (var (at, _) in realSignals) if ((at - here).sqrMagnitude < 40f * 40f) { lit = true; break; }
+                    if (!lit) { pdSignalsDropped++; continue; }
+                }
                 var widest = 0f;
                 foreach (var index in list) widest = Mathf.Max(widest, pdTrafficPaths[index].Half);
                 var stop = Mathf.Clamp(widest + 5.5f, 8f, 26f);
@@ -435,6 +449,53 @@ namespace Ssalddel.WindowsGame
                 }
                 pdCrosses[c] = cross;
             }
+            // 건널목 신호(12-03): 교차점 신호가 닿지 않은 횡단보도 곁(반폭 + 8 m)에 실제 보행등이 있으면 그 건널목만의 신호. 차는 빨간불에 횡단보도 앞에 선다.
+            pdCrossMid = new bool[pdCrosses.Length];
+            if (realSignals != null)
+                for (var c = 0; c < pdCrosses.Length; c++)
+                {
+                    var cross = pdCrosses[c];
+                    if (cross.Signal >= 0) continue;
+                    var lit = false;
+                    foreach (var (at, _) in realSignals) if ((at - cross.At).sqrMagnitude < (cross.Half + 8f) * (cross.Half + 8f)) { lit = true; break; }
+                    if (!lit) continue;
+                    cross.Signal = offsets.Count; cross.Group = 0; pdCrosses[c] = cross; pdCrossMid[c] = true; pdMidSignals++;
+                    offsets.Add((float)pdTrafficRandom.NextDouble() * PdSignalCycle);
+                }
+            pdSignalOffset = offsets.ToArray();
+            pdTrafficSignals = offsets.Count;
+            // 버스정류장(12-03): 가장 가까운 큰길(반폭 + 14 m 안)의 길 위 거리와, 정류장이 놓인 쪽으로 가는 방향. 교차점 12 m 안 · 미정차 · 가상 정류장은 뺀다.
+            pdBusStopList.Clear();
+            var busStops = PdPoints(ref pdBusStopCache, "hongdal-busstops.tsv", code);
+            if (busStops != null)
+                foreach (var (at, name) in busStops)
+                {
+                    if (name.Contains("미정차") || name.Contains("가상")) continue;
+                    var bestIndex = -1; var best = float.MaxValue; var bestS = 0f; var bestDir = Vector2.zero; var bestFoot = Vector2.zero;
+                    foreach (var index in drive)
+                    {
+                        var path = pdTrafficPaths[index];
+                        if (path.Kind != 0) continue;
+                        for (var k = 0; k + 1 < path.Points.Length; k++)
+                        {
+                            var a = path.Points[k]; var d = path.Points[k + 1] - a; var len = d.magnitude;
+                            if (len < 0.01f) continue;
+                            var t = Mathf.Clamp01(Vector2.Dot(at - a, d) / (len * len));
+                            var footPoint = a + d * t; var dist = (footPoint - at).sqrMagnitude;
+                            if (dist < best) { best = dist; bestIndex = index; bestS = path.At[k] + len * t; bestDir = d / len; bestFoot = footPoint; }
+                        }
+                    }
+                    if (bestIndex < 0) continue;
+                    var stopPath = pdTrafficPaths[bestIndex];
+                    if (Mathf.Sqrt(best) > stopPath.Half + 14f || bestS < 12f || bestS > stopPath.Length - 12f) continue;
+                    var forward = Vector2.Dot(at - bestFoot, new Vector2(bestDir.y, -bestDir.x)) >= 0f;
+                    if (stopPath.OneWay == 1) forward = true; else if (stopPath.OneWay == 2) forward = false;
+                    var dup = false;
+                    if (stopPath.BusStops != null) foreach (var (s0, f0) in stopPath.BusStops) dup |= f0 == forward && Mathf.Abs(s0 - bestS) < 25f;
+                    if (dup) continue;
+                    (stopPath.BusStops ??= new List<(float S, bool Forward)>(2)).Add((bestS, forward));
+                    pdBusStopList.Add((bestIndex, bestS, forward));
+                }
 
             var phone = Application.isMobilePlatform;
             pdTrafficCars = drive.Count == 0 ? 0 : Mathf.Clamp(Mathf.RoundToInt(big / 36f + small / 130f), 12, phone ? 200 : 420);      // 12-02 02:50: 큰 교차점에서 엉켜 겹치던 것 — 조금 덜 붐비게
@@ -494,7 +555,20 @@ namespace Ssalddel.WindowsGame
                 foreach (var site in lampSites)
                     if (pdTrafficPaths[site.path].Kind == 0 && pdTrafficPaths[site.path].Length >= 40f) { policeSites.Add(site); break; }
             pdTrafficPolice = policeSites.Count;
-            vertexCount += lampSites.Count * 120 + policeSites.Count * (60 + 60);
+            var midLamps = new List<(int Path, float S, bool Forward, int Cross)>();      // 건널목 신호등(12-03): 횡단보도 앞 정지선 곁, 오는 쪽마다
+            if (pdCrossMid != null)
+                foreach (var index in drive)
+                {
+                    var path = pdTrafficPaths[index];
+                    if (path.Crosses == null || path.Kind > 1) continue;
+                    foreach (var (s, c) in path.Crosses)
+                    {
+                        if (c >= pdCrossMid.Length || !pdCrossMid[c]) continue;
+                        if (path.OneWay != 2 && s > 6f) midLamps.Add((index, s, true, c));
+                        if (path.OneWay != 1 && s < path.Length - 6f) midLamps.Add((index, s, false, c));
+                    }
+                }
+            vertexCount += lampSites.Count * 120 + policeSites.Count * (60 + 60) + midLamps.Count * 120 + pdBusStopList.Count * 60;
             pdTrafficVertices = new Vector3[vertexCount];
             var colours = new Color32[vertexCount];
             var triangles = new int[vertexCount / 4 * 6];
@@ -542,6 +616,34 @@ namespace Ssalddel.WindowsGame
                 }
                 pdSignalLamps.Add(new[] { cursor + 60, site.atB ? path.SignalB : path.SignalA, site.atB ? path.GroupB : path.GroupA, -1 });
                 cursor += 120;
+            }
+            foreach (var lamp in midLamps)      // 건널목 신호등: 기둥 + 짧은 팔 + 등갑 + 세 등
+            {
+                var path = pdTrafficPaths[lamp.Path];
+                var at = PdTrafficPoint(path, lamp.Forward ? lamp.S - 4.6f : lamp.S + 4.6f, lamp.Forward, path.Edge(lamp.Forward) + 0.6f, out var heading);
+                var rightward = new Vector2(heading.y, -heading.x);
+                var reach = Mathf.Clamp(path.Edge(lamp.Forward) * 0.4f, 1.2f, 3.5f);
+                var head = at - rightward * (reach + 0.9f);
+                PdTrafficBox(cursor, at, heading, 0.2f, 0.2f, 0.05f, 5.2f); PdTrafficPaint(colours, cursor, 0x5A626C);
+                PdTrafficBox(cursor + 20, at - rightward * ((reach + 0.9f) * 0.5f), heading, 0.14f, reach + 0.9f, 4.95f, 5.1f); PdTrafficPaint(colours, cursor + 20, 0x5A626C);
+                PdTrafficBox(cursor + 40, head, heading, 0.3f, 1.9f, 4.7f, 5.4f); PdTrafficPaint(colours, cursor + 40, 0x1B1E22);
+                for (var lampIndex = 0; lampIndex < 3; lampIndex++)
+                {
+                    PdTrafficBox(cursor + 60 + lampIndex * 20, head - heading * 0.18f + rightward * ((lampIndex - 1) * 0.58f), heading, 0.11f, 0.44f, 4.83f, 5.27f);
+                    PdTrafficPaint(colours, cursor + 60 + lampIndex * 20, 0x30343B);
+                }
+                pdSignalLamps.Add(new[] { cursor + 60, pdCrosses[lamp.Cross].Signal, pdCrosses[lamp.Cross].Group, -1 });
+                cursor += 120;
+            }
+            foreach (var stop in pdBusStopList)      // 버스정류장(12-03): 보도 위 기둥 + 파란 표지 + 지붕(표현 — 쉘터 유무 · 모양은 자료에 없다)
+            {
+                var path = pdTrafficPaths[stop.Path];
+                var at = PdTrafficPoint(path, stop.S, stop.Forward, path.Kerb(stop.Forward) + 1.1f, out var heading);
+                var rightward = new Vector2(heading.y, -heading.x);
+                PdTrafficBox(cursor, at + heading * 2.4f, heading, 0.1f, 0.1f, 0.05f, 2.7f); PdTrafficPaint(colours, cursor, 0x8E959E);
+                PdTrafficBox(cursor + 20, at + heading * 2.4f, heading, 0.06f, 0.62f, 2.15f, 2.75f); PdTrafficPaint(colours, cursor + 20, 0x2F6FD6);
+                PdTrafficBox(cursor + 40, at + rightward * 1.1f, heading, 3.6f, 1.5f, 2.35f, 2.5f); PdTrafficPaint(colours, cursor + 40, 0x9AA6B2);
+                cursor += 60;
             }
             // 경찰관(남색 몸 · 형광 조끼 · 흰 모자)과 순찰차(흰 몸 · 파란 윗칸 · 경광등): 정지선 조금 앞 길가
             foreach (var site in policeSites)
@@ -591,16 +693,50 @@ namespace Ssalddel.WindowsGame
         private bool pdShortsAuto;      // 쇼츠 카메라 높이를 길 폭에 맞춰 스스로 고른다
         private readonly List<int> pdEntryList = new List<int>();      // 다시 나올 어귀(길 * 2 + B쪽으로 가면 1)
         private int pdBusStops;      // 버스가 선 횟수
+        // 12-03(사용자 12-02 23:51 「Codex가 구해 놓은 횡단보도 같은 자료를 참고해 더 정밀하게」): 동 폴더의 점 목록 — 동코드 \t x \t z \t 꼬리(게임 좌표, m)
+        //   hongdal-busstops.tsv: 국토교통부 전국 버스정류장(2026-11-09) · hongdal-signal-points.tsv: 서울 보행등(OA-22354, S) + 경기 횡단보도 표준데이터의 보행자신호등 Y(G)
+        private static Dictionary<string, List<(Vector2 At, string Tag)>> pdBusStopCache, pdSignalPointCache;
+        private readonly List<(int Path, float S, bool Forward)> pdBusStopList = new();
+        private bool[] pdCrossMid;          // 교차점 신호가 아닌, 실제 보행등이 선 건널목 신호
+        private int pdSignalsDropped, pdMidSignals;
+
+        private static List<(Vector2 At, string Tag)> PdPoints(ref Dictionary<string, List<(Vector2 At, string Tag)>> cache, string file, string code)
+        {
+            if (cache == null)
+            {
+                cache = new Dictionary<string, List<(Vector2 At, string Tag)>>();
+                try
+                {
+                    var folder = PublicDongDirectory();
+                    var listFile = string.IsNullOrEmpty(folder) ? null : Path.Combine(folder, file);
+                    if (listFile != null && File.Exists(listFile))
+                        foreach (var line in File.ReadLines(listFile))
+                        {
+                            var cell = line.Split('\t');
+                            if (cell.Length < 3) continue;
+                            if (!float.TryParse(cell[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var x)) continue;
+                            if (!float.TryParse(cell[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var z)) continue;
+                            if (!cache.TryGetValue(cell[0], out var list)) cache[cell[0]] = list = new List<(Vector2 At, string Tag)>();
+                            list.Add((new Vector2(x, z), cell.Length > 3 ? cell[3] : ""));
+                        }
+                }
+                catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+                {
+                    Debug.LogWarning("Hongdal public dong traffic: point list read failed. " + exception.Message);
+                }
+            }
+            return cache.TryGetValue(code, out var found) ? found : null;
+        }
         private int pdLaneInherited;      // 옆 토막에서 차로 자리를 물려받은 길 수
         private Vector2 pdFollowHead = Vector2.up;
 
-        private static string[] PdPreciseList()      // 서울 정밀판 목록(12-02 13:38 「나머지 구 · 동도 고도화」): 동 폴더의 hongdal-precise-dongs.txt — 한 줄에 코드,이름,구[,rep]
+        private static string[] PdPreciseList(string fileName = "hongdal-precise-dongs.txt")      // 서울 정밀판 목록(12-02 13:38 「나머지 구 · 동도 고도화」): 동 폴더의 hongdal-precise-dongs.txt — 한 줄에 코드,이름,구[,rep]
         {
             try
             {
                 var folder = PublicDongDirectory();
                 if (string.IsNullOrEmpty(folder)) return System.Array.Empty<string>();
-                var listFile = System.IO.Path.Combine(folder, "hongdal-precise-dongs.txt");
+                var listFile = System.IO.Path.Combine(folder, fileName);
                 return System.IO.File.Exists(listFile) ? System.IO.File.ReadAllLines(listFile) : System.Array.Empty<string>();
             }
             catch (System.Exception) { return System.Array.Empty<string>(); }
@@ -620,7 +756,7 @@ namespace Ssalddel.WindowsGame
                 if (path.Lanes != null) { laned++; lanedLength += path.Length; }
                 else if (path.Kind == 0) skew = Mathf.Max(skew, Mathf.Abs(path.EdgeR - path.EdgeL));
             }
-            return $"drive\t{drive}\tlaned\t{laned}\tlanedShare\t{(driveLength > 0f ? lanedLength / driveLength : 0f):0.00}\tinherited\t{pdLaneInherited}\tentries\t{pdEntryList.Count}\tbusStops\t{pdBusStops}\toneway\t{oneway}\twalk\t{walk}\tworstSkew\t{skew:0.0}\tcars\t{pdTrafficCars}\tpeople\t{pdTrafficPeople}\tsignals\t{pdTrafficSignals}\tpolice\t{pdTrafficPolice}\tcross\t{pdCrosses.Length}\tunmarked\t{pdUnmarkedCrossings}\twrongWay\t{CountWrongWay()}\trespawns\t{pdRespawns}\twaiting\t{pdTrafficWaiting}\tfollowing\t{pdFollowing}";
+            return $"drive\t{drive}\tlaned\t{laned}\tlanedShare\t{(driveLength > 0f ? lanedLength / driveLength : 0f):0.00}\tinherited\t{pdLaneInherited}\tentries\t{pdEntryList.Count}\tbusStops\t{pdBusStops}\toneway\t{oneway}\twalk\t{walk}\tworstSkew\t{skew:0.0}\tcars\t{pdTrafficCars}\tpeople\t{pdTrafficPeople}\tsignals\t{pdTrafficSignals}\tpolice\t{pdTrafficPolice}\tcross\t{pdCrosses.Length}\tunmarked\t{pdUnmarkedCrossings}\twrongWay\t{CountWrongWay()}\trespawns\t{pdRespawns}\twaiting\t{pdTrafficWaiting}\tfollowing\t{pdFollowing}\tstopSites\t{pdBusStopList.Count}\tmidSignals\t{pdMidSignals}\tdroppedSignals\t{pdSignalsDropped}\trealTrees\t{pdRealStreetTrees}";
         }
 
         private string PdWrongNote()      // 확인용: 역주행으로 세어진 차의 길 · 자리
@@ -910,9 +1046,10 @@ namespace Ssalddel.WindowsGame
                 if (moving && agent.Type <= 3 && path.Crosses != null)      // 횡단보도 앞: 사람이 있으면 멈춘다
                     foreach (var (s, c) in path.Crosses)
                     {
-                        if (pdCrosses[c].People == 0) continue;
+                        var red = pdCrossMid != null && c < pdCrossMid.Length && pdCrossMid[c] && PdSignalState(pdCrosses[c].Signal, pdCrosses[c].Group, out _) == 0;      // 건널목 신호 빨강(12-03)
+                        if (pdCrosses[c].People == 0 && !red) continue;
                         var gap = (agent.Forward ? s - agent.S : agent.S - s) - 2.3f - PdTrafficSize[agent.Type][0] * 0.5f;
-                        if (gap > -0.8f && gap < 5f) { moving = false; yielding++; break; }
+                        if (gap > -0.8f && gap < (red ? 10f : 5f)) { moving = false; yielding++; break; }
                     }
                 if (moving && agent.Type <= 3)      // 신호 없는 교차점 양보
                 {
@@ -972,9 +1109,25 @@ namespace Ssalddel.WindowsGame
                     else if (pace > 0.9f && agent.Stuck > 0f) agent.Stuck = Mathf.Max(0f, agent.Stuck - delta * 3f);
                 }
                 if (agent.Hold && agent.Type <= 3) waiting++;
-                if (agent.Type == 2)      // 버스: 큰길 맨 오른쪽 차로에서 30 ~ 50초마다 7초쯤 선다(정류장 자리 자료는 없음 — 표현)
+                if (agent.Type == 2)      // 버스: 실제 정류장 앞에서 7초쯤 선다(12-03). 정류장 자료가 없는 동은 앞처럼 30 ~ 50초마다(표현)
                 {
                     var now = Time.time;
+                    if (pdBusStopList.Count > 0)
+                    {
+                        if (path.BusStops != null && now >= agent.StopUntil && !agent.Hold)
+                            for (var stopIndex = 0; stopIndex < path.BusStops.Count; stopIndex++)
+                            {
+                                var (stopS, stopForward) = path.BusStops[stopIndex];
+                                if (stopForward != agent.Forward) continue;
+                                var stopAhead = agent.Forward ? stopS - agent.S : agent.S - stopS;
+                                var stopKey = agent.Path * 64 + stopIndex + 1;
+                                if (stopAhead < 0f || stopAhead > 1.5f || agent.StopKey == stopKey) continue;
+                                agent.StopUntil = now + 6f + (index % 3); agent.StopKey = stopKey; pdBusStops++;
+                                break;
+                            }
+                    }
+                    else
+                    {
                     if (agent.StopAt <= 0f) agent.StopAt = now + 8f + (index % 13) * 3f;
                     var room = agent.Forward ? path.Length - agent.S : agent.S;
                     if (now > agent.StopAt && path.Kind == 0 && room > 28f && path.Length - room > 12f && !agent.Hold)
@@ -982,6 +1135,7 @@ namespace Ssalddel.WindowsGame
                         agent.StopUntil = now + 6f + (index % 3);
                         agent.StopAt = agent.StopUntil + 30f + (index % 7) * 3f;
                         pdBusStops++;
+                    }
                     }
                     if (now < agent.StopUntil) moving = false;
                 }

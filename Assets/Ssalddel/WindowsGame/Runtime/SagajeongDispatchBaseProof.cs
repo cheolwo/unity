@@ -270,10 +270,11 @@ namespace Ssalddel.WindowsGame
                 }
                 receipt.dongNotes = $"audit errors {receipt.logErrors - errorsBefore}";
             }
-            var seoulPart = 0; for (var part = 1; part <= 9; part++) if (Want("audits" + part)) seoulPart = part;      // 12-02 경기 · 인천까지: 140동씩 나눠 audits1 ~ audits9
+            var seoulPart = 0; for (var part = 1; part <= 9; part++) if (Want("audits" + part)) seoulPart = part;
+            var subsetPart = 0; for (var part = 1; part <= 9; part++) if (Want("auditsub" + part)) { seoulPart = part; subsetPart = part; }      // 12-03: 바뀐 동만(hongdal-audit-subset.txt)      // 12-02 경기 · 인천까지: 140동씩 나눠 audits1 ~ audits9
             if (seoulPart > 0)      // 정밀판 전수 점검(12-02 13:38 「나머지 구 · 동도 고도화」): 목록을 140동씩 나눠 한 번에 한 묶음(확인 시간 1,200초 안)
             {
-                var seoulList = PdPreciseList();
+                var seoulList = subsetPart > 0 ? PdPreciseList("hongdal-audit-subset.txt") : PdPreciseList();
                 var seoulTable = new System.Text.StringBuilder();
                 var seoulErrors = receipt.logErrors;
                 int seoulFrom = System.Math.Min(seoulList.Length, (seoulPart - 1) * 140), seoulTo = System.Math.Min(seoulList.Length, seoulPart * 140);
@@ -294,6 +295,37 @@ namespace Ssalddel.WindowsGame
                     System.IO.File.WriteAllText(System.IO.Path.Combine(directory, "audit.tsv"), seoulTable.ToString());
                 }
                 receipt.dongNotes = $"audit part {seoulPart} rows {seoulTo - seoulFrom} errors {receipt.logErrors - seoulErrors}";
+            }
+            if (Want("stops4"))      // 12-03 실제 버스정류장 · 건널목 신호 확인: 네 동에서 첫 정류장 곁을 가까이(정류장 · 버스) + 건널목 신호 하나
+            {
+                var stopNotes = new System.Text.StringBuilder();
+                foreach (var (stopCode, stopName, stopGu) in new[] { ("1126057000", "면목7동", "중랑구"), ("1168064000", "역삼1동", "강남구"), ("4111573000", "인계동", "수원시팔달구"), ("4113558000", "서현1동", "성남시분당구") })
+                {
+                    expansionPanelOpen = false;
+                    if (!OpenPublicDong(stopCode, stopName, stopGu)) { stopNotes.Append(stopName).Append(" 못 엶 | "); continue; }
+                    receipt.pdongOpened = true;
+                    yield return new WaitForSecondsRealtime(4f);
+                    stopNotes.Append($"{stopName} {PdAuditNote().Replace('\t', ' ')} | ");
+                    if (pdBusStopList.Count > 0)
+                    {
+                        var first = pdBusStopList[pdBusStopList.Count / 2];
+                        var spot = PdTrafficPoint(pdTrafficPaths[first.Path], first.S, first.Forward, 0f, out _);
+                        pdTarget = new Vector3(spot.x, 0f, spot.y); pdDistance = 38f; pdPitch = 38f; pdYaw = 25f;
+                        yield return new WaitForSecondsRealtime(6f);
+                        yield return SaveFrame(directory, $"stop-{stopCode}-a.png");
+                    }
+                    for (var crossIndex = 0; pdCrossMid != null && crossIndex < pdCrossMid.Length; crossIndex++)
+                    {
+                        if (!pdCrossMid[crossIndex]) continue;
+                        pdTarget = new Vector3(pdCrosses[crossIndex].At.x, 0f, pdCrosses[crossIndex].At.y); pdDistance = 34f; pdPitch = 42f; pdYaw = 60f;
+                        yield return new WaitForSecondsRealtime(4f);
+                        yield return SaveFrame(directory, $"stop-{stopCode}-b.png");
+                        break;
+                    }
+                    ClosePublicDong();
+                    for (var frame = 0; frame < 4; frame++) yield return null;
+                }
+                receipt.dongNotes = stopNotes.ToString();
             }
             if (Want("clip"))      // 움직임 확인용 짧은 영상(12-01 22:18): 쇼츠 세로 화면을 초당 24장으로 7초 찍는다(clip-000.png …). 합치기는 밖에서.
             {
@@ -668,7 +700,7 @@ namespace Ssalddel.WindowsGame
                 receipt.hexTiles > 0 && receipt.hexCardShown && receipt.hexAlpha > 0.9f;
             if (receipt.focus.Length > 0)      // 골라 찍기: 시작 화면이 뜨고, 오류가 없고, 고른 장면이 열렸으면 통과
                 receipt.passed = receipt.stateArrived && receipt.guReady && string.IsNullOrEmpty(receipt.error) &&
-                    (!(receipt.focus.Contains("pdong") || receipt.focus.Contains("shorts") || receipt.focus.Contains("dongs") || receipt.focus.Contains("clip") || receipt.focus.Contains("audit") || receipt.focus.Contains("close4") || receipt.focus.Contains("closeb") || receipt.focus.Contains("clipb") || receipt.focus.Contains("closeall") || receipt.focus.Contains("closes")) || receipt.pdongOpened);
+                    (!(receipt.focus.Contains("pdong") || receipt.focus.Contains("shorts") || receipt.focus.Contains("dongs") || receipt.focus.Contains("clip") || receipt.focus.Contains("audit") || receipt.focus.Contains("close4") || receipt.focus.Contains("closeb") || receipt.focus.Contains("clipb") || receipt.focus.Contains("closeall") || receipt.focus.Contains("closes") || receipt.focus.Contains("stops4")) || receipt.pdongOpened);
             if (!receipt.passed)
                 receipt.failure = !receipt.stateArrived ? "게임 상태가 오지 않았습니다." : !receipt.guReady ? "구 지도 자료가 열리지 않았습니다." :
                     !receipt.startedOnGu ? "구 지도에서 시작하지 않았습니다." : !receipt.staysOnGu ? "동네 지도 요청에 구 지도를 떠났습니다." :

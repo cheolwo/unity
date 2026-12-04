@@ -17,7 +17,7 @@ namespace Ssalddel.WindowsGame
     public sealed partial class SagajeongDispatchView
     {
         private const string PublicDongResourceFolder = "HongdalPublicDong/";
-        private const string PublicDongAttribution = "건물 국토교통부 GIS건물통합정보 · 길 국토교통부 표준노드링크 · 작은 길 · 공원 © OpenStreetMap 기여자(ODbL) · 차선 · 횡단보도 서울특별시 · 녹지 © ESA WorldCover CC BY 4.0 · 경계 통계청 SGIS · vuski/admdongkor";
+        private const string PublicDongAttribution = "건물 국토교통부 GIS건물통합정보 · 길 국토교통부 표준노드링크 · 작은 길 · 공원 © OpenStreetMap 기여자(ODbL) · 차선 · 횡단보도 서울특별시 · 공공데이터포털 전국 표준(횡단보도 · 신호등) · 대구 · 가로수 산림청 · 녹지 © ESA WorldCover CC BY 4.0 · 경계 통계청 SGIS · vuski/admdongkor";
 
         private GameObject pdongRoot;
         private readonly List<Mesh> pdongMeshes = new();
