@@ -729,7 +729,7 @@ namespace Ssalddel.WindowsGame
 
         private void DrawShortsIntroDioramaLabels()
         {
-            if (siLabels.Count == 0 && siRider == null && string.IsNullOrEmpty(siClockText) && siPlantAt.Count == 0) return;
+            if (siLabels.Count == 0 && siRider == null && string.IsNullOrEmpty(siClockText) && siPlantAt.Count == 0 && sdBorderAlpha <= 0.01f) return;
             var camera = dioramaCamera != null ? dioramaCamera : Camera.main;
             if (camera == null) return;
             var show = 1f - siWhite;
@@ -748,6 +748,7 @@ namespace Ssalddel.WindowsGame
                 front = p.z > 0f;
                 return new Vector2(p.x / scale, (Screen.height - p.y) / scale);
             }
+            SdDrawBorder(camera, scale, show);      // 12-13 18:28 사용자: 올라갔을 때 법정동 경계가 보이게
             var shown = new HashSet<string>();
             Rect SiKeepIn(Rect r)
             {
@@ -1715,6 +1716,11 @@ namespace Ssalddel.WindowsGame
                     var summary = new List<string>();
                     yield return SiPlant(day, Path.Combine(root, $"{day.day}-plant"), fps, summary);
                     dr.plant = string.Join(" ", summary);
+                }
+                {      // 12-13 Claude: 하루 주행(SagajeongDispatchShortsDrive.cs) — shorts-drive-request.json이 있을 때만
+                    var summary = new List<string>();
+                    yield return SdDrive(day, root, fps, summary);
+                    if (summary.Count > 0) dr.flights.Add(string.Join(" ", summary));
                 }
                 if (day.tour != null && day.tour.Length > 0)
                 {
